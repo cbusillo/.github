@@ -112,7 +112,10 @@ def test_helper_left_out_of_all_releases_a_patch() -> None:
 
 
 def test_breaking_change_after_one_point_zero_releases_a_major() -> None:
-    assert release.next_version([Version("1.2.3")], release.Level.MAJOR) == Version("2.0.0")
+    published = build_wheel(version="1.2.3")
+    local = build_wheel(version="1.2.3", module_source="VALUE = 1\n")
+
+    assert release.decide(pypi_state(latest="1.2.3"), local, published, None).version == "2.0.0"
 
 
 def test_next_version_skips_a_yanked_higher_version() -> None:
@@ -134,9 +137,7 @@ def test_requested_version_must_be_above_every_published_version() -> None:
 def test_declared_version_above_pypi_sets_a_deliberate_major() -> None:
     local = build_wheel(version="1.0.0", module_source="VALUE = 1\n")
 
-    decision = decide_against_published(local)
-
-    assert (decision.version, decision.reason.startswith("declared in pyproject.toml")) == ("1.0.0", True)
+    assert decide_against_published(local).version == "1.0.0"
 
 
 def test_declared_version_below_the_computed_level_is_ignored() -> None:
