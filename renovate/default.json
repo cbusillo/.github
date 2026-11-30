@@ -1,0 +1,65 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Weekly updates for cbusillo repositories, grouped by how they land. Major updates stay separate.",
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests",
+    "schedule:weekly"
+  ],
+  "commitBody": "Renovate-Updates: [{{#each upgrades}}{{{toJSON (toObject 'depName' depName 'updateType' updateType 'currentVersion' currentVersion 'newVersion' newVersion 'currentValue' currentValue 'newValue' newValue 'currentDigest' currentDigest 'newDigest' newDigest)}}}{{#unless @last}},{{/unless}}{{/each}}]",
+  "timezone": "America/New_York",
+  "labels": ["dependencies"],
+  "dependencyDashboard": {
+    "enabled": true,
+    "autoclose": true
+  },
+  "prConcurrentLimit": 0,
+  "prHourlyLimit": 0,
+  "rebaseWhen": "conflicted",
+  "updateNotScheduled": false,
+  "minimumReleaseAgeBehaviour": "timestamp-optional",
+  "pep723": {
+    "managerFilePatterns": ["/\\.py$/"],
+    "ignorePaths": ["**/node_modules/**"]
+  },
+  "packageRules": [
+    {
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "all non-major dependencies",
+      "groupSlug": "all-minor-patch",
+      "minimumReleaseAge": "7 days"
+    },
+    {
+      "matchUpdateTypes": ["pin", "pinDigest", "digest"],
+      "groupName": "dependency pins and digests",
+      "groupSlug": "pin-dependencies",
+      "commitMessageAction": "Update",
+      "group": {
+        "commitMessageTopic": "{{{groupName}}}",
+        "commitMessageExtra": ""
+      }
+    },
+    {
+      "matchUpdateTypes": ["major"],
+      "minimumReleaseAge": "30 days"
+    },
+    {
+      "matchPackageNames": ["cbusillo/**", "ghcr.io/cbusillo/**", "https://github.com/cbusillo/**"],
+      "minimumReleaseAge": null
+    },
+    {
+      "matchSourceUrls": ["https://github.com/cbusillo/**"],
+      "minimumReleaseAge": null
+    },
+    {
+      "description": "A Python minor version is a runtime upgrade, so it gets its own pull request instead of blocking the routine group.",
+      "matchDepNames": ["python", "**/python"],
+      "matchUpdateTypes": ["minor"],
+      "groupName": "Python minor version",
+      "groupSlug": "python-minor-version"
+    }
+  ],
+  "prBodyNotes": [
+    "## Client test notes\n\nNothing for the Client to test: this updates dependencies with no intended behavior change. If an update here changes what the Client sees, the reviewing agent replaces this note before ready."
+  ]
+}
