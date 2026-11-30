@@ -23,6 +23,7 @@ supplies the PyPI name, the CI workflow filename and the optional manual
 version. The shared workflow checks the lockfile, compares the installed
 contents with the latest PyPI wheel and calculates the version. A deliberate
 higher version in `pyproject.toml` takes effect when installed contents change.
+Public API comparison covers top-level packages with an `__init__.py`.
 
 Pull requests report the release decision. A successful push CI run on
 `main` can produce the release distributions. Keep the upload job in the

@@ -99,7 +99,7 @@ jobs:
         run: |
           set -euo pipefail
           ./scripts/check-lockfile.sh
-          uv build --wheel --out-dir committed
+          uv build --wheel --out-dir ../committed
 
       - name: Compare with PyPI
         id: decision
@@ -110,7 +110,7 @@ jobs:
           set -euo pipefail
           uv run --no-project --with packaging --with griffe python ../release-workflow/scripts/pypi_release_decision.py \
             --package "${PACKAGE_NAME}" \
-            --wheel committed/*.whl \
+            --wheel ../committed/*.whl \
             ${REQUESTED_VERSION:+--requested-version "${REQUESTED_VERSION}"} \
             | tee -a "$GITHUB_OUTPUT" >> "$GITHUB_STEP_SUMMARY"
 
