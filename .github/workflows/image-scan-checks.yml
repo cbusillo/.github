@@ -1,0 +1,49 @@
+name: Image scan checks
+on:
+  pull_request:
+    paths:
+      - actions/scan-image/**
+      - .github/workflows/image-scan-checks.yml
+  push:
+    branches: [main]
+    paths:
+      - actions/scan-image/**
+      - .github/workflows/image-scan-checks.yml
+
+permissions:
+  contents: read
+
+jobs:
+  scan-image:
+    name: Scan ${{ matrix.fixture }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - fixture: Kubernetes pause 3.10.2
+            image: registry.k8s.io/pause@sha256:412c4a7219cb8a299a37337f3d87810c5340095322e15594a1637785adad0f17
+            blocked: false
+          - fixture: Alpine 3.22.0
+            image: docker.io/library/alpine@sha256:08001109a7d679fe33b04fa51d681bd40b975d8f5cea8c3ef6c0eccb6a7338ce
+            blocked: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - id: scan
+        uses: ./actions/scan-image
+        continue-on-error: ${{ matrix.blocked }}
+        with:
+          image: ${{ matrix.image }}
+      - name: Check the publishing verdict
+        env:
+          OUTCOME: ${{ steps.scan.outcome }}
+          FINDINGS: ${{ steps.scan.outputs.blocking-findings }}
+          SHOULD_BLOCK: ${{ matrix.blocked }}
+        run: |
+          if [[ "$SHOULD_BLOCK" == true ]]; then
+            [[ "$OUTCOME" == failure && "$FINDINGS" =~ ^[1-9][0-9]*$ ]]
+          else
+            [[ "$OUTCOME" == success && "$FINDINGS" == 0 ]]
+          fi
