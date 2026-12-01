@@ -6,6 +6,14 @@ if [[ ! "${SCAN_IMAGE}" =~ ^[a-zA-Z0-9][a-zA-Z0-9._:/-]*@sha256:[0-9a-f]{64}$ ]]
   exit 1
 fi
 
+manifest="$(docker buildx imagetools inspect --raw "${SCAN_IMAGE}")"
+if ! jq -e 'if has("manifests") then
+  [.manifests[] | select(.annotations["vnd.docker.reference.type"] != "attestation-manifest")] | length == 1
+  else has("config") and has("layers") end' <<< "${manifest}" >/dev/null; then
+  echo "Expected one image platform. Pass each platform manifest digest separately." >&2
+  exit 1
+fi
+
 work="$(mktemp -d "${RUNNER_TEMP}/trivy.XXXXXX")"
 trap 'rm -rf -- "${work}"' EXIT
 mkdir -p "${work}/cache"
@@ -57,14 +65,18 @@ configuration="$(jq -cn \
   --arg image "${TRIVY_IMAGE}" --arg version "${version}" \
   --arg db "${db_sha256}" --arg java_db "${java_db_sha256}" --arg severities "${severities}" \
   '{image: $image, version: $version, databases_sha256: $db, java_database_sha256: ($java_db | select(length > 0) // null),
-    scanners: ["vulnerability"], severities: ($severities | split(",")), ignore_unfixed: true}')"
+    scanners: ["vulnerability"], severities: ($severities | split(",")), ignore_unfixed: true,
+    ignorefile: "/dev/null", skipped_files: [], skip_java_database: false}')"
 echo "Trivy configuration: ${configuration}"
+jq -e --arg image "${SCAN_IMAGE}" '
+  .SchemaVersion == 2 and .ArtifactType == "container_image" and .ArtifactName == $image
+  and (.Results == null or (.Results | type == "array"))
+' "${work}/report.json" >/dev/null
 if [[ -n "${SCAN_REPORT_PATH}" ]]; then
   mkdir -p "$(dirname "${SCAN_REPORT_PATH}")"
   cp "${work}/report.json" "${SCAN_REPORT_PATH}"
 fi
 
-jq -e '.SchemaVersion == 2 and .ArtifactType == "container_image"' "${work}/report.json" >/dev/null
 findings="$(jq -c '[.Results[]? as $result | $result.Vulnerabilities[]? |
   select((.Severity == "HIGH" or .Severity == "CRITICAL") and (.FixedVersion // "" | length > 0)) |
   {target: $result.Target, id: .VulnerabilityID, package: .PkgName,

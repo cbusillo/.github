@@ -48,7 +48,8 @@ it runs in the caller's job with the same registry login.
 ```
 
 Supply the exact `registry/repository@sha256:...` reference. The runner needs
-Docker, Bash and jq, with a registry-scoped Docker login for private images.
+Docker with Buildx, Bash and jq. For a private image, log in to its registry
+with `docker/login-action` on Linux so Trivy can read the Docker auth file.
 For a multi-platform image, call the action once for each platform manifest
 digest. Keep the `# main` annotation so Renovate can update the commit pin.
 
