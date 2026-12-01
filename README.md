@@ -33,3 +33,28 @@ environment.
 
 Run `uv run --no-project --python 3.14 --with griffe --with packaging --with pytest python -m pytest tests`
 to verify the shared decision logic.
+
+## Container image publishing
+
+Use the [image scan action](actions/scan-image/action.yml) in the publishing
+job after resolving the image's registry digest, before uploading the
+release manifest or promoting any tags. A composite action fits here because
+it runs in the caller's job with the same registry login.
+
+```yaml
+- uses: cbusillo/.github/actions/scan-image@<full-commit-sha> # main
+  with:
+    image: ${{ steps.result.outputs.image }}
+```
+
+Supply the exact `registry/repository@sha256:...` reference. The runner needs
+Docker with Buildx, Bash and jq. For a private image, log in to its registry
+with `docker/login-action` on Linux so Trivy can read the Docker auth file.
+For a multi-platform image, call the action once for each platform manifest
+digest. Keep the `# main` annotation so Renovate can update the commit pin.
+
+The action logs fixable high and critical findings and fails on any of them.
+It uses the digest-pinned Trivy image and logs the database hash. Callers can
+reuse a database downloaded earlier in the run by supplying both
+`database-cache` and `database-sha256`, and keep the JSON evidence with
+`report-path`.
