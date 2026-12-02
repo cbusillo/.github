@@ -22,21 +22,25 @@ scanner=(docker run --rm --user "$(id -u):$(id -g)" --env HOME=/tmp --workdir /t
 db_cache="${SCAN_DATABASE_CACHE:-${work}/cache}"
 if [[ -z "${SCAN_DATABASE_CACHE}${SCAN_DATABASE_SHA256}${SCAN_JAVA_DATABASE_SHA256}" ]]; then
   download_database() {
-    local repository="$1" tag="$2" kind="$3" digest
-    digest="$(docker buildx imagetools inspect "${repository}:${tag}" --format '{{.Manifest.Digest}}')"
-    if [[ ! "${digest}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
-      echo "Unable to resolve a digest for ${repository}:${tag}" >&2
-      return 1
-    fi
-    "${scanner[@]}" --volume "${db_cache}:/cache" "${TRIVY_IMAGE}" image --cache-dir /cache \
-      "--${kind}-repository" "${repository}@${digest}" "--download-${kind}-only" --no-progress
+    local kind="$1" tag="$2" repository digest
+    for repository in "mirror.gcr.io/aquasec/trivy-${kind}" "ghcr.io/aquasecurity/trivy-${kind}"; do
+      if digest="$(docker buildx imagetools inspect "${repository}:${tag}" --format '{{.Manifest.Digest}}')" \
+        && [[ "${digest}" =~ ^sha256:[0-9a-f]{64}$ ]] \
+        && "${scanner[@]}" --volume "${db_cache}:/cache" "${TRIVY_IMAGE}" image --cache-dir /cache \
+          "--${kind}-repository" "${repository}@${digest}" "--download-${kind}-only" --no-progress; then
+        return 0
+      fi
+    done
+    echo "Unable to download a pinned Trivy ${kind} from either registry" >&2
+    return 1
   }
-  download_database mirror.gcr.io/aquasec/trivy-db 2 db
-  download_database mirror.gcr.io/aquasec/trivy-java-db 1 java-db
+  download_database db 2
+  download_database java-db 1
 else
   : "${SCAN_DATABASE_CACHE:?Expected a Trivy cache for the supplied database hashes}"
   : "${SCAN_DATABASE_SHA256:?Expected the vulnerability database hash}"
   : "${SCAN_JAVA_DATABASE_SHA256:?Expected the Java database hash}"
+  db_cache="$(cd "${db_cache}" && pwd)"
 fi
 
 # Use the same paths and byte hashes as the Odoo database archive.

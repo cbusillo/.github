@@ -27,6 +27,10 @@ jobs:
           - fixture: Alpine 3.22.0
             image: docker.io/library/alpine@sha256:08001109a7d679fe33b04fa51d681bd40b975d8f5cea8c3ef6c0eccb6a7338ce
             blocked: true
+          - fixture: Jenkins 2.426.3 with Java findings
+            image: docker.io/jenkins/jenkins@sha256:7d7371ab14525a0b0032e8a714f8ef6cfe5d0c37e3b9e6b68239543f2df9ba92
+            blocked: true
+            java: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -36,6 +40,7 @@ jobs:
         continue-on-error: ${{ matrix.blocked }}
         with:
           image: ${{ matrix.image }}
+          report-path: ${{ runner.temp }}/trivy-fixture.json
       - name: Check the publishing verdict
         env:
           CONFIGURATION: ${{ steps.scan.outputs.configuration }}
@@ -44,11 +49,17 @@ jobs:
           SHOULD_BLOCK: ${{ matrix.blocked }}
         run: |
           jq -e '
-            .skip_java_database == false
-            and ([.databases_sha256, .java_database_sha256] | all(test("^[0-9a-f]{64}$")))
+            [.databases_sha256, .java_database_sha256] | all(test("^[0-9a-f]{64}$"))
           ' <<< "$CONFIGURATION" >/dev/null
           if [[ "$SHOULD_BLOCK" == true ]]; then
             [[ "$OUTCOME" == failure && "$FINDINGS" =~ ^[1-9][0-9]*$ ]]
           else
             [[ "$OUTCOME" == success && "$FINDINGS" == 0 ]]
           fi
+      - name: Check for a fixable Java finding
+        if: matrix.java
+        run: |
+          jq -e '
+            any(.Results[] | select(.Type == "jar") | .Vulnerabilities[]?;
+              (.Severity == "HIGH" or .Severity == "CRITICAL") and (.FixedVersion // "" | length > 0))
+          ' "${RUNNER_TEMP}/trivy-fixture.json" >/dev/null
