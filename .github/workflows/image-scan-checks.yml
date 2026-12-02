@@ -38,10 +38,15 @@ jobs:
           image: ${{ matrix.image }}
       - name: Check the publishing verdict
         env:
+          CONFIGURATION: ${{ steps.scan.outputs.configuration }}
           OUTCOME: ${{ steps.scan.outcome }}
           FINDINGS: ${{ steps.scan.outputs.blocking-findings }}
           SHOULD_BLOCK: ${{ matrix.blocked }}
         run: |
+          jq -e '
+            .skip_java_database == false
+            and ([.databases_sha256, .java_database_sha256] | all(test("^[0-9a-f]{64}$")))
+          ' <<< "$CONFIGURATION" >/dev/null
           if [[ "$SHOULD_BLOCK" == true ]]; then
             [[ "$OUTCOME" == failure && "$FINDINGS" =~ ^[1-9][0-9]*$ ]]
           else
