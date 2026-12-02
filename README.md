@@ -20,11 +20,12 @@ consistent across the Director's repositories. Extend
 The `stop-updating` label holds the entire PR, including grouped dependencies.
 If the PR needs an update or becomes conflicted during Client review, use the
 [waiting handoff](https://github.com/cbusillo/launchplane/blob/main/docs/merge-train-policy.md#ready-handoffs)
-to pause landing. Tick that PR's rebase/retry checkbox to refresh it with the
-label still applied. Dependency Dashboard requests, including bulk requests,
-can also bypass the label. Use the per-PR checkbox to refresh only that PR.
-After a refresh, verify the current head and label, restore the applicable
-test notes, and follow the product's normal Client review path.
+to pause landing. Renovate rebuilds the branch and description on a rebase,
+so preserve any agent commits before ticking that PR's rebase/retry checkbox.
+Leave the label applied and use the per-PR checkbox to refresh only that PR.
+Dependency Dashboard requests, including bulk requests, can also bypass the
+hold. Review the refreshed diff, restore any intended changes and test notes,
+and follow the PR's Renovate review instructions.
 
 ## Python package releases
 
