@@ -17,15 +17,14 @@ consistent across the Director's repositories. Extend
 
 ### Client review on Renovate pull requests
 
-For a Client-visible update, apply Renovate's `stop-updating` label before
-replacing the generated `## Client test notes`. Verify the label, the notes,
-and the exact PR head before requesting Client review. Keep the label through
-landing so scheduled Renovate runs leave the reviewed head and description in place.
-
-To deliberately refresh a held PR, coordinate with the product seat through
-its normal waiting handoff. A PR rebase/retry or Dependency Dashboard request
-can override the label. Once the refresh completes, restore the hold and the
-notes for the current head, then follow the product's normal Client review path.
+The `stop-updating` label holds the entire PR, including grouped dependencies.
+If the PR needs an update or becomes conflicted during Client review, use the
+[waiting handoff](https://github.com/cbusillo/launchplane/blob/main/docs/merge-train-policy.md#ready-handoffs)
+to pause landing. Tick that PR's rebase/retry checkbox to refresh it with the
+label still applied. Dependency Dashboard requests, including bulk requests,
+can also bypass the label. Use the per-PR checkbox to refresh only that PR.
+After a refresh, verify the current head and label, restore the applicable
+test notes, and follow the product's normal Client review path.
 
 ## Python package releases
 
