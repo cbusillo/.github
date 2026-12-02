@@ -54,7 +54,9 @@ For a multi-platform image, call the action once for each platform manifest
 digest. Keep the `# main` annotation so Renovate can update the commit pin.
 
 The action logs fixable high and critical findings and fails on any of them.
-It uses the digest-pinned Trivy image and logs the database hash. Callers can
-reuse a database downloaded earlier in the run by supplying both
-`database-cache` and `database-sha256`, and keep the JSON evidence with
-`report-path`.
+It uses a digest-pinned Trivy image and logs the hashes of both advisory
+databases. It resolves both database downloads to OCI digests before scanning.
+Callers can reuse the databases resolved earlier in the run by supplying
+`database-cache`, `database-sha256`, and `java-database-sha256`. The scan
+mounts both databases read-only and skips database updates. Use `report-path`
+to keep the JSON evidence.

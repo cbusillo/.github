@@ -5,10 +5,13 @@ inputs:
     description: Registry image reference pinned to its sha256 digest.
     required: true
   database-cache:
-    description: Existing Trivy cache directory containing db/ to reuse.
+    description: Existing Trivy cache directory containing db/ and java-db/ to reuse.
     required: false
   database-sha256:
     description: Expected hash of the files and paths under that cache's db/ directory.
+    required: false
+  java-database-sha256:
+    description: Expected hash of the files and paths under that cache's java-db/ directory.
     required: false
   report-path:
     description: Path to save the Trivy JSON evidence, including fixable low and medium findings.
@@ -29,6 +32,7 @@ runs:
         SCAN_IMAGE: ${{ inputs.image }}
         SCAN_DATABASE_CACHE: ${{ inputs.database-cache }}
         SCAN_DATABASE_SHA256: ${{ inputs.database-sha256 }}
+        SCAN_JAVA_DATABASE_SHA256: ${{ inputs.java-database-sha256 }}
         SCAN_REPORT_PATH: ${{ inputs.report-path }}
         TRIVY_IMAGE: aquasec/trivy:0.74.0@sha256:62b1e65e8869bc4b4c6aa4fa2b21595256c7c2f6018a9d9ad61caf87187c1969
       run: bash "${GITHUB_ACTION_PATH}/scan.sh"
