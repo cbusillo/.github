@@ -15,6 +15,18 @@ The [shared Renovate preset](renovate/default.json) keeps dependency updates
 consistent across the Director's repositories. Extend
 `github>cbusillo/.github//renovate/default` from the repository's Renovate config.
 
+### Client review on Renovate pull requests
+
+For a Client-visible update, apply Renovate's `stop-updating` label before
+replacing the generated `## Client test notes`. Verify the label, the notes,
+and the exact PR head before requesting Client review. Keep the label through
+landing so scheduled Renovate runs leave the reviewed head and description in place.
+
+To deliberately refresh a held PR, coordinate with the product seat through
+its normal waiting handoff. A PR rebase/retry or Dependency Dashboard request
+can override the label. Once the refresh completes, restore the hold and the
+notes for the current head, then follow the product's normal Client review path.
+
 ## Python package releases
 
 Call [the reusable PyPI release workflow](.github/workflows/pypi-release.yml)
