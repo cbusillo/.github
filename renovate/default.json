@@ -60,6 +60,6 @@
     }
   ],
   "prBodyNotes": [
-    "## Client test notes\n\nNothing for the Client to test: this updates dependencies with no intended behavior change. If an update here changes what the Client sees, the reviewing agent replaces this note before ready."
+    "## Client test notes\n\nNothing for the Client to test: this updates dependencies with no intended behavior change.\n\n## Renovate review\n\nIf an update changes what the Client sees, apply `stop-updating` before replacing the generated test notes. Verify the label, notes, and current head before requesting Client review. Keep the label through landing. See [how to refresh a held update](https://github.com/cbusillo/.github#client-review-on-renovate-pull-requests)."
   ]
 }
