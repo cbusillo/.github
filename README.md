@@ -72,22 +72,7 @@ reuse databases resolved earlier in the run by supplying `database-cache`,
 `database-sha256`, and `java-database-sha256`. The saved fixable-only report
 also includes low and medium findings.
 
-The script is also the entry point for Devkit's publisher. It retries both
-upstream registries, then reads the shared fallback by the exact digests
-recorded by the last successful default-branch cache workflow. Product jobs
-read the public cache without a registry login. The build summary gives the
-age of each cached database used.
-
-The [daily refresh workflow](.github/workflows/trivy-database-cache.yml)
-copies the public Trivy OCI artifacts to the shared cache and retains the
-current and previous distinct digest for each database. Its repository token
-writes the cache. An anonymous registry check opens both databases before recording their
-digests. The scanner verifies the receipt's commit is on the protected main
-branch. Fallback uses the recorded current digest, then the previous digest
-if needed. A cleanup failure does not discard a verified receipt.
-
-Run the first refresh manually from main. GHCR creates the package privately,
-so anonymous verification waits for the package to be public. After the first copy,
-the package owner uses [Package Settings](https://github.com/users/cbusillo/packages/container/trivy-database-cache/settings)
-to change visibility to Public. Re-run the refresh on main to verify anonymous
-reads. The package contains only public upstream database artifacts.
+The script also serves Devkit's publisher. It tries mirror.gcr.io and ghcr.io
+for each advisory database, then retries each once. If the scan cannot
+download a database, rerun the build. The scanner reports that as a scan
+failure, separately from a vulnerability finding.
