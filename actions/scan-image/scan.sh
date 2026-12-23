@@ -11,7 +11,12 @@ cleanup() {
     echo "Could not remove the temporary scan directory." >&2
   fi
   if [[ -z "${verdict}" ]]; then
-    echo "Image scan could not run or verify its report. This is not a vulnerability finding. Rerun the build." >&2
+    local message="Image scan could not run or verify its report. This is not a vulnerability finding. Rerun the build."
+    if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+      printf '::error::%s\n' "${message}"
+    else
+      printf '%s\n' "${message}" >&2
+    fi
     exit 2
   fi
   exit "${status}"
@@ -158,6 +163,11 @@ while IFS= read -r image; do
     summary '~~~text'
     summary "${lines}"
     summary '~~~'
+  fi
+  if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+    jq -r '.[] | select(.fixed != "") |
+      "\(.severity) \(.id) - \(.package) installed \(.installed), fixed in \(.fixed)" |
+      "::error::" + (gsub("%"; "%25") | gsub("\r"; "%0D") | gsub("\n"; "%0A"))' <<< "${findings}"
   fi
   count=$((count + $(jq 'map(select(.fixed != "")) | length' <<< "${findings}")))
 done <<< "${images}"

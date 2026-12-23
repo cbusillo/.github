@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from urllib.parse import unquote
 
 
 class ScanImageTests(unittest.TestCase):
@@ -63,7 +64,7 @@ esac
             stub.chmod(0o755)
 
     def test_report_verdict(self) -> None:
-        environment = dict(self.environment, SCAN_DATABASE_CACHE=str(self.cache))
+        environment = dict(self.environment, SCAN_DATABASE_CACHE=str(self.cache), GITHUB_ACTIONS="true")
         for file_name, digest_key in (
             ("db/trivy.db", "SCAN_DATABASE_SHA256"),
             ("java-db/trivy-java.db", "SCAN_JAVA_DATABASE_SHA256"),
@@ -78,10 +79,19 @@ esac
         for fixed, status, message in (("1.2.1", 1, environment["SCAN_BASE_REFERENCE"]), ("", 0, "Warning")):
             with self.subTest(fixed=fixed):
                 self.summary.write_text("")
-                results = [{"Target": "fixture", "Class": "os-pkgs", "Vulnerabilities": [dict(finding, FixedVersion=fixed)]}]
+                unusual = dict(finding, PkgName="package,%0A:\r\nnext", InstalledVersion="2%3", FixedVersion=fixed)
+                findings = [dict(finding, FixedVersion=fixed), unusual]
+                results = [{"Target": "fixture", "Class": "os-pkgs", "Vulnerabilities": findings}]
                 self.report.write_text(json.dumps(dict(report, Results=results)))
                 result = self.run_scan(environment)
                 self.assertEqual(result.returncode, status, result.stderr)
+                annotations = [
+                    unquote(line.removeprefix("::error::")) for line in result.stdout.splitlines() if line.startswith("::error::")
+                ]
+                self.assertEqual(len(annotations), 2 if fixed else 0)
+                for annotation, item in zip(annotations, findings):
+                    for field in ("PkgName", "InstalledVersion", "FixedVersion"):
+                        self.assertIn(item[field], annotation)
                 notice = self.summary.read_text()
                 for value in (self.image, finding["PkgName"], finding["InstalledVersion"], fixed or "no fixed version", message):
                     self.assertIn(value, notice)
@@ -96,8 +106,14 @@ esac
         cleanup.chmod(0o755)
         environment = dict(self.environment, SCAN_DATABASE_CACHE=str(self.cache))
         result = self.run_scan(environment, "--download-databases")
+        self.assertNotIn("::error::", result.stdout)
+        annotations = self.run_scan(dict(environment, GITHUB_ACTIONS="true"), "--download-databases")
+        self.assertEqual(annotations.returncode, 2)
+        commands = [line for line in annotations.stdout.splitlines() if line.startswith("::error::")]
+        self.assertEqual(len(commands), 1)
+        self.assertIn("not a vulnerability finding", commands[0])
         hosts = [attempt.split("/")[0] for attempt in self.attempts.read_text().splitlines()]
-        self.assertEqual(hosts, ["mirror.gcr.io", "ghcr.io"] * 2)
+        self.assertEqual(hosts, ["mirror.gcr.io", "ghcr.io"] * 4)
         self.assertEqual(result.returncode, 2, result.stderr)
         for phrase in (
             "could not run",

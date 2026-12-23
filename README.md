@@ -75,4 +75,5 @@ also includes low and medium findings.
 The script also serves Devkit's publisher. It tries mirror.gcr.io and ghcr.io
 for each advisory database, then retries each once. If the scan cannot
 download a database, rerun the build. The scanner reports that as a scan
-failure, separately from a vulnerability finding.
+failure, separately from a vulnerability finding. GitHub Actions adds an error
+annotation for a scan failure and for each blocking package and version.
