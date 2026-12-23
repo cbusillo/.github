@@ -3,11 +3,15 @@ on:
   pull_request:
     paths:
       - actions/scan-image/**
+      - .github/scripts/refresh-trivy-cache.sh
+      - .github/workflows/trivy-database-cache.yml
       - .github/workflows/image-scan-checks.yml
   push:
     branches: [main]
     paths:
       - actions/scan-image/**
+      - .github/scripts/refresh-trivy-cache.sh
+      - .github/workflows/trivy-database-cache.yml
       - .github/workflows/image-scan-checks.yml
 
 permissions:
@@ -35,7 +39,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Test report validation
+      - name: Test report validation and cache retention
         if: matrix.blocked == false
         run: python3 -m unittest discover -s actions/scan-image
       - id: scan

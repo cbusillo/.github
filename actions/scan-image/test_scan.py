@@ -43,6 +43,10 @@ esac
                             {
                                 "digest": digest,
                                 "mediaType": "application/vnd.oci.image.manifest.v1+json",
+                                "annotations": {
+                                    "vnd.docker.reference.type": "attestation-manifest"
+                                },
+                                "platform": {"architecture": "amd64", "os": "linux"},
                             }
                             for digest in (first_digest, second_digest)
                         ]
@@ -138,6 +142,9 @@ esac
 
     def test_cached_database_requires_a_readable_update_date(self) -> None:
         image = "registry.example/fixture@sha256:" + "a" * 64
+        database_digest = "sha256:" + "b" * 64
+        java_database_digest = "sha256:" + "c" * 64
+        previous_digest = "sha256:" + "f" * 64
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
             stub = root / "docker"
@@ -147,8 +154,6 @@ case "$1 $2" in
   "buildx imagetools")
     if [[ "$4" == --raw ]]; then
       printf '{"config":{},"layers":[]}\n'
-    elif [[ "$4" == registry.example/* ]]; then
-      printf '%s\n' "${SCAN_IMAGE##*@}"
     else
       exit 1
     fi ;;
@@ -156,6 +161,13 @@ case "$1 $2" in
     while [[ "$#" -gt 0 ]]; do
       case "$1" in
         --volume) cache="${2%:/cache}"; shift ;;
+        --db-repository|--java-db-repository)
+          expected="$TEST_DIGEST"
+          if [[ "$1" == --java-db-repository ]]; then expected="$TEST_JAVA_DIGEST"; fi
+          requested="${2##*@}"
+          [[ "$2" == "$TEST_CACHE@$expected" ||
+             ("$1" == --db-repository && "$2" == "$TEST_CACHE@$TEST_PREVIOUS_DIGEST") ]] || exit 9
+          shift ;;
         --download-db-only) kind=db; database=trivy.db ;;
         --download-java-db-only) kind=java-db; database=trivy-java.db ;;
         --version) printf '{"Version":"fixture"}\n'; exit 0 ;;
@@ -165,7 +177,7 @@ case "$1 $2" in
     if [[ -n "${kind:-}" ]]; then
       mkdir -p "$cache/$kind"
       printf '%s\n' "$kind" > "$cache/$kind/$database"
-      if [[ "$kind" == db ]]; then
+      if [[ "$kind" == db && "$requested" == "$TEST_DIGEST" ]]; then
         cp "$TEST_METADATA" "$cache/$kind/metadata.json"
       else
         printf '{"UpdatedAt":"2026-01-01T00:00:00Z"}\n' > "$cache/$kind/metadata.json"
@@ -178,29 +190,88 @@ esac
 """
             )
             stub.chmod(0o755)
+            api = root / "curl"
+            api.write_text(
+                """#!/usr/bin/env bash
+case "${@: -1}" in
+  */runs[?]*) printf '%s\n' "$TEST_RUNS" ;;
+  */git/ref/heads/main) printf '{"object":{"sha":"%s"}}\n' "$TEST_MAIN" ;;
+  */compare/*) printf '{"merge_base_commit":{"sha":"%s"}}\n' "$TEST_MAIN" ;;
+  */runs/1/attempts/1/jobs) printf '%s\n' "$TEST_JOBS" ;;
+  *) exit 1 ;;
+esac
+"""
+            )
+            api.chmod(0o755)
             sleep = root / "sleep"
             sleep.write_text("#!/usr/bin/env bash\nexit 0\n")
             sleep.chmod(0o755)
             metadata = root / "metadata.json"
             scanned = root / "scanned"
+            script = Path(__file__).with_name("scan.sh")
+            cache = subprocess.check_output(
+                ["bash", str(script), "--cache-repository"], text=True
+            ).strip()
             environment = {
                 "PATH": f"{root}:{os.environ['PATH']}",
                 "RUNNER_TEMP": str(root),
                 "HOME": str(root),
                 "SCAN_IMAGE": image,
-                "SCAN_DATABASE_CACHE_IMAGE": "registry.example/fixture:cache",
+                "TEST_CACHE": cache,
+                "TEST_PREVIOUS_DIGEST": previous_digest,
+                "TEST_DIGEST": database_digest,
+                "TEST_MAIN": "d" * 40,
                 "TEST_METADATA": str(metadata),
                 "TEST_SCANNED": str(scanned),
+                "TEST_JAVA_DIGEST": java_database_digest,
             }
-            script = Path(__file__).with_name("scan.sh")
-            for content, expected in (
-                ("{", 2),
-                ("{}", 2),
-                ('{"UpdatedAt":"unreadable"}', 2),
-                ('{"UpdatedAt":"2026-01-01T00:00:00.123Z"}', 0),
+            for content, trusted, previous, expected in (
+                ("{", True, database_digest, 2),
+                ("{}", True, database_digest, 2),
+                ('{"UpdatedAt":"unreadable"}', True, database_digest, 2),
+                ('{"UpdatedAt":"2026-01-01T00:00:00.123Z"}', False, database_digest, 2),
+                ('{"UpdatedAt":"2026-01-01T00:00:00.123Z"}', True, database_digest, 0),
+                ("{}", True, previous_digest, 0),
             ):
-                with self.subTest(content=content):
+                with self.subTest(content=content, trusted=trusted, previous=previous):
+                    environment["TEST_JOBS"] = json.dumps(
+                        {
+                            "jobs": [
+                                {
+                                    "name": "Record cache digests",
+                                    "conclusion": "success",
+                                    "steps": [
+                                        {
+                                            "name": f"Trivy cache db {database_digest} {previous}",
+                                            "conclusion": "success",
+                                        },
+                                        {
+                                            "name": f"Trivy cache java-db {java_database_digest} {java_database_digest}",
+                                            "conclusion": "success",
+                                        },
+                                    ],
+                                }
+                            ]
+                        }
+                    )
                     metadata.write_text(content)
+                    verified_run = {
+                        "id": 1,
+                        "run_attempt": 1,
+                        "head_branch": "main",
+                        "head_repository": {"full_name": "cbusillo/.github"},
+                        "head_sha": environment["TEST_MAIN"],
+                        "conclusion": "success",
+                        "event": "workflow_dispatch",
+                    }
+                    foreign_run = dict(verified_run, id=2, head_sha="e" * 40)
+                    environment["TEST_RUNS"] = json.dumps(
+                        {
+                            "workflow_runs": [foreign_run, verified_run]
+                            if trusted
+                            else [foreign_run]
+                        }
+                    )
                     scanned.unlink(missing_ok=True)
                     result = subprocess.run(
                         [
