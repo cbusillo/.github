@@ -1,4 +1,19 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["github>cbusillo/.github//renovate/default"]
+  "extends": [
+    "github>cbusillo/.github//renovate/default"
+  ],
+  "customManagers": [
+    {
+      "description": "Update the image used by the shared vulnerability scanner.",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^actions\\/scan-image\\/scan\\.sh$/"
+      ],
+      "matchStrings": [
+        "TRIVY_IMAGE=(?<depName>aquasec/trivy):(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "docker"
+    }
+  ]
 }

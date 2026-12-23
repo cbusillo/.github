@@ -61,14 +61,19 @@ it runs in the caller's job with the same registry login.
 
 Supply the exact `registry/repository@sha256:...` reference. The runner needs
 Docker with Buildx, Bash and jq. For a private image, log in to its registry
-with `docker/login-action` on Linux so Trivy can read the Docker auth file.
-For a multi-platform image, call the action once for each platform manifest
-digest. Keep the `# main` annotation so Renovate can update the commit pin.
+on Linux so Trivy can read the Docker auth file. The scanner checks every
+runnable platform in an image index. Supply a single platform digest when
+saving a report with `report-path`.
 
-The action logs fixable high and critical findings and fails on any of them.
-It uses a digest-pinned Trivy image and logs the hashes of both advisory
-databases. It resolves both database downloads to OCI digests before scanning.
-Callers can reuse the databases resolved earlier in the run by supplying
-`database-cache`, `database-sha256`, and `java-database-sha256`. The scan
-mounts both databases read-only and skips database updates. Use `report-path`
-to keep the JSON evidence.
+The scanner fails on fixable high and critical findings and summarizes
+unfixed high and critical findings as warnings. It uses a digest-pinned
+Trivy image and logs the hashes of both advisory databases. Callers can
+reuse databases resolved earlier in the run by supplying `database-cache`,
+`database-sha256`, and `java-database-sha256`. The saved fixable-only report
+also includes low and medium findings.
+
+The script also serves Devkit's publisher. It tries mirror.gcr.io and ghcr.io
+for each advisory database, then retries each once. If the scan cannot
+download a database, rerun the build. The scanner reports that as a scan
+failure, separately from a vulnerability finding. GitHub Actions adds an error
+annotation for a scan failure and for each blocking package and version.
