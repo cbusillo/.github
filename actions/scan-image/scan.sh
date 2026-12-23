@@ -78,7 +78,10 @@ restore_database() {
     echo "No usable last good Trivy ${kind} cache is available." >&2
     return 1
   fi
-  updated="$(jq -er '.UpdatedAt | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601' "${db_cache}/${kind}/metadata.json")"
+  if ! updated="$(jq -er '.UpdatedAt | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601' "${db_cache}/${kind}/metadata.json")"; then
+    echo "Cannot read the update date for the cached Trivy ${kind}." >&2
+    return 1
+  fi
   age_hours=$(( ($(date -u +%s) - updated) / 3600 ))
   summary "Using the last good cached Trivy ${kind} for \`${SCAN_IMAGE}\` (${age_hours} hours old)."
 }
@@ -111,8 +114,8 @@ fresh_db=
 fresh_java_db=
 if [[ -z "${SCAN_DATABASE_CACHE:-}${SCAN_DATABASE_SHA256:-}${SCAN_JAVA_DATABASE_SHA256:-}" ]]; then
   mkdir -p "${db_cache}"
-  fresh_db="$(download_fresh_database db 2)" || restore_database db
-  fresh_java_db="$(download_fresh_database java-db 1)" || restore_database java-db
+  fresh_db="$(download_fresh_database db 2)" || restore_database db || exit 2
+  fresh_java_db="$(download_fresh_database java-db 1)" || restore_database java-db || exit 2
 else
   : "${SCAN_DATABASE_CACHE:?Expected a Trivy cache for the supplied database hashes}"
   : "${SCAN_DATABASE_SHA256:?Expected the vulnerability database hash}"

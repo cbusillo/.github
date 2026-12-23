@@ -136,6 +136,88 @@ esac
                     self.assertEqual(result.returncode, 2)
                     self.assertIn("not a vulnerability finding", result.stderr)
 
+    def test_cached_database_requires_a_readable_update_date(self) -> None:
+        image = "registry.example/fixture@sha256:" + "a" * 64
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            stub = root / "docker"
+            stub.write_text(
+                """#!/usr/bin/env bash
+case "$1 $2" in
+  "buildx imagetools")
+    if [[ "$4" == --raw ]]; then
+      printf '{"config":{},"layers":[]}\n'
+    elif [[ "$4" == registry.example/* ]]; then
+      printf '%s\n' "${SCAN_IMAGE##*@}"
+    else
+      exit 1
+    fi ;;
+  *)
+    while [[ "$#" -gt 0 ]]; do
+      case "$1" in
+        --volume) cache="${2%:/cache}"; shift ;;
+        --download-db-only) kind=db; database=trivy.db ;;
+        --download-java-db-only) kind=java-db; database=trivy-java.db ;;
+        --version) printf '{"Version":"fixture"}\n'; exit 0 ;;
+      esac
+      shift
+    done
+    if [[ -n "${kind:-}" ]]; then
+      mkdir -p "$cache/$kind"
+      printf '%s\n' "$kind" > "$cache/$kind/$database"
+      if [[ "$kind" == db ]]; then
+        cp "$TEST_METADATA" "$cache/$kind/metadata.json"
+      else
+        printf '{"UpdatedAt":"2026-01-01T00:00:00Z"}\n' > "$cache/$kind/metadata.json"
+      fi
+    else
+      printf '{"SchemaVersion":2,"ArtifactType":"container_image","ArtifactName":"%s"}\n' "$SCAN_IMAGE"
+      touch "$TEST_SCANNED"
+    fi ;;
+esac
+"""
+            )
+            stub.chmod(0o755)
+            sleep = root / "sleep"
+            sleep.write_text("#!/usr/bin/env bash\nexit 0\n")
+            sleep.chmod(0o755)
+            metadata = root / "metadata.json"
+            scanned = root / "scanned"
+            environment = {
+                "PATH": f"{root}:{os.environ['PATH']}",
+                "RUNNER_TEMP": str(root),
+                "HOME": str(root),
+                "SCAN_IMAGE": image,
+                "SCAN_DATABASE_CACHE_IMAGE": "registry.example/fixture:cache",
+                "TEST_METADATA": str(metadata),
+                "TEST_SCANNED": str(scanned),
+            }
+            script = Path(__file__).with_name("scan.sh")
+            for content, expected in (
+                ("{", 2),
+                ("{}", 2),
+                ('{"UpdatedAt":"unreadable"}', 2),
+                ('{"UpdatedAt":"2026-01-01T00:00:00.123Z"}', 0),
+            ):
+                with self.subTest(content=content):
+                    metadata.write_text(content)
+                    scanned.unlink(missing_ok=True)
+                    result = subprocess.run(
+                        [
+                            "bash",
+                            "-c",
+                            'if source "$1"; then exit 0; else exit $?; fi',
+                            "_",
+                            str(script),
+                        ],
+                        env=environment,
+                        text=True,
+                        capture_output=True,
+                        check=False,
+                    )
+                    self.assertEqual(result.returncode, expected, result.stderr)
+                    self.assertEqual(scanned.exists(), expected == 0)
+
     @staticmethod
     def run_scan(environment: dict[str, str]) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
